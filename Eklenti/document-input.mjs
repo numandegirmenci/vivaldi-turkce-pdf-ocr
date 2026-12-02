@@ -218,21 +218,61 @@ function readStructuredText(bytes,name) {
 function pdfName(filename){
   return String(filename||'belge').replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|]/g,'_').slice(0,130)+'.pdf';
 }
+// JPEG dimensions alone do not describe the displayed orientation.
+export function jpegExifOrientation(bytes) {
+  if(bytes.length<4 || bytes[0]!==0xff || bytes[1]!==0xd8)return 1;
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  let pos=2;
+  while(pos+4<=bytes.length){
+    if(bytes[pos++]!==0xff)break;
+    while(pos<bytes.length && bytes[pos]===0xff)pos++;
+    const marker=bytes[pos++];
+    if(marker===0xda || marker===0xd9)break;
+    if(marker===0x01 || (marker>=0xd0 && marker<=0xd7))continue;
+    if(pos+2>bytes.length)break;
+    const size=view.getUint16(pos),end=pos+size,start=pos+2;
+    if(size<2 || end>bytes.length)break;
+    if(marker===0xe1 && end-start>=14 && bytes[start]===0x45 && bytes[start+1]===0x78 &&
+       bytes[start+2]===0x69 && bytes[start+3]===0x66 && bytes[start+4]===0 && bytes[start+5]===0){
+      const t=start+6,order=view.getUint16(t),le=order===0x4949;
+      if((le || order===0x4d4d) && view.getUint16(t+2,le)===42){
+        const offset=view.getUint32(t+4,le),ifd=t+offset;
+        if(offset>=8 && ifd+2<=end){
+          const count=view.getUint16(ifd,le);
+          for(let i=0;i<count;i++){
+            const entry=ifd+2+i*12;
+            if(entry+12>end)break;
+            if(view.getUint16(entry,le)===0x0112 && view.getUint16(entry+2,le)===3 &&
+               view.getUint32(entry+4,le)===1){
+              const value=view.getUint16(entry+8,le);
+              if(value>=1 && value<=8)return value;
+            }
+          }
+        }
+      }
+    }
+    pos=end;
+  }
+  return 1;
+}
+
 async function imageToPdf(bytes,kind) {
   const pdf=await globalThis.PDFLib.PDFDocument.create();
   let image;
-  if(kind==='jpeg')image=await pdf.embedJpg(bytes);
+  if(kind==='jpeg' && jpegExifOrientation(bytes)===1)image=await pdf.embedJpg(bytes);
   else if(kind==='png')image=await pdf.embedPng(bytes);
   else {
     const blob=new Blob([bytes],{type:'image/'+kind});
-    const bitmap=await createImageBitmap(blob);
+    // Chromium applies all eight EXIF orientations before OCR coordinates are generated.
+    const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image'});
     try{
       if(bitmap.width*bitmap.height>28000000)throw new Error('Görsel çok büyük (28 MP sınırı).');
       const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
       canvas.getContext('2d').drawImage(bitmap,0,0);
-      const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Görsel dönüştürülemedi.')),'image/png'));
-      image=await pdf.embedPng(await png.arrayBuffer());
-      canvas.width=canvas.height=0;
+      try {
+        const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Görsel dönüştürülemedi.')),'image/png'));
+        image=await pdf.embedPng(await png.arrayBuffer());
+      }finally{canvas.width=canvas.height=0;}
     }finally{bitmap.close?.();}
   }
   if(image.width*image.height>28000000)throw new Error('Görsel çok büyük (28 MP sınırı).');

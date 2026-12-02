@@ -87,7 +87,8 @@ export function installViewerTools({$,state,status,goToPage,scanAll,saveSearchab
   };
   $('exportPdf').onclick=()=>saveSearchablePdf();
   document.addEventListener('keydown',event=>{
-    const editable=['INPUT','TEXTAREA'].includes(document.activeElement?.tagName);
+    const active=document.activeElement;
+    const editable=['INPUT','TEXTAREA','SELECT'].includes(active?.tagName) || active?.isContentEditable;
     if((event.ctrlKey||event.metaKey) && event.key.toLowerCase()==='f'){
       event.preventDefault();input.focus();input.select();return;
     }
@@ -99,6 +100,16 @@ export function installViewerTools({$,state,status,goToPage,scanAll,saveSearchab
     }
     if(event.key==='Escape' && document.activeElement===input){input.blur();return;}
     if(editable || event.ctrlKey || event.metaKey || event.altKey)return;
+    if(!event.defaultPrevented && !event.shiftKey && ['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(event.key)){
+      const pane=$('pages');
+      if(!state.sheets.length || !pane)return;
+      event.preventDefault();
+      const step=Math.max(1,Math.floor(pane.clientHeight*.85));
+      if(event.key==='Home')pane.scrollTop=0;
+      else if(event.key==='End')pane.scrollTop=pane.scrollHeight;
+      else pane.scrollTop+=(event.key==='ArrowDown'?48:event.key==='ArrowUp'?-48:event.key==='PageDown'?step:-step);
+      return;
+    }
     switch(event.key.toLowerCase()){
       case 'j':goToPage(Math.min(state.sheets.length,(state.activePage||1)+1));break;
       case 'k':goToPage(Math.max(1,(state.activePage||1)-1));break;

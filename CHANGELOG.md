@@ -1,5 +1,11 @@
 # Değişiklik geçmişi
 
+## v0.6.14
+- JPEG EXIF yön bilgisi PDF ve OCR öncesinde uygulanır; normal JPEG doğrudan gömülür.
+- Görseller ilk açılışta tam sayfaya sığar, PDF genişlik modu korunur.
+- Yukarı/aşağı, Page Up/Down ve Home/End belgeyi kaydırır; yazı alanları korunur.
+- Belge ve sağ panel bağımsız kaydırılır; pencere yüksekliğinden taşma önlenir.
+
 ## v0.6.13
 - Kompakt, metne göre boyutlanan ek yazı kutuları.
 - Enter ile uygula, Shift+Enter ile alt satır; peş peşe metin ekleme.

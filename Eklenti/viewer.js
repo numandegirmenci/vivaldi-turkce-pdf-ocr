@@ -144,7 +144,7 @@ function applyZoom() {
   const pane = $('pages');
   const availableWidth = Math.max(100, pane.clientWidth - 36);
   // Başlık, alt durum satırı, panel iç boşlukları ve sayfa arası pay.
-  const availableHeight = Math.max(130, pane.clientHeight - 110);
+  const availableHeight = Math.max(1, pane.clientHeight - 110);
   for (const { sheet, frame, surface, width, height } of state.sheets) {
     const fitWidth = availableWidth / width;
     const fitPage = Math.min(fitWidth, availableHeight / height);
@@ -606,6 +606,8 @@ async function openBytes(bytes, label, mime="") {
     state.sourceName=converted.filename;
     state.zoom = 1;
     state.viewMode = 'width';
+    // A photo should initially be visible in full, while ordinary PDFs keep width fit.
+    if(['jpeg','png','webp','gif','bmp','avif'].includes(converted.kind))state.viewMode='page';
     document.title = `${label} · Türkçe PDF OCR`;
     if (oldPdf && oldPdf !== pdf) oldPdf.destroy?.().catch?.(() => {});
     selectionSync.clear(); await renderDocument();
@@ -627,7 +629,7 @@ async function renderDocument() {
   state.pages=Array(state.pdf.numPages).fill('');
   state.sheets=[];
   state.renderQueue=Promise.resolve();
-  $('pages').replaceChildren();$('counter').textContent='';
+  $('pages').replaceChildren();$('pages').scrollTop=0;$('pages').scrollLeft=0;state.activePage=1;$('counter').textContent='';
   updateExtractedText();
   for(const id of ['reocr','native','fit','fitWidth','zoomIn','zoomOut','scanAll','exportPdf','editVisible','addText','smartAnalyze']){
     $(id).disabled=false;
