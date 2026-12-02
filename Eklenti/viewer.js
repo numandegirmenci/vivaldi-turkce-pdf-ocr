@@ -606,8 +606,7 @@ async function openBytes(bytes, label, mime="") {
     state.sourceName=converted.filename;
     state.zoom = 1;
     state.viewMode = 'width';
-    // A photo should initially be visible in full, while ordinary PDFs keep width fit.
-    if(['jpeg','png','webp','gif','bmp','avif'].includes(converted.kind))state.viewMode='page';
+    // All document types, including photos, start in width-fit mode.
     document.title = `${label} · Türkçe PDF OCR`;
     if (oldPdf && oldPdf !== pdf) oldPdf.destroy?.().catch?.(() => {});
     selectionSync.clear(); await renderDocument();

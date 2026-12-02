@@ -16,3 +16,10 @@ test('Tam sayfa düğmesi manuel olarak kullanılmaya devam eder', () => {
   assert.match(js, /\$\('fit'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*state\.viewMode='page';/);
   assert.match(js, /\$\('fitWidth'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*state\.viewMode='width';/);
 });
+
+
+test('Tüm dosya türleri genişliğe sığar; açılışta tam sayfa geçişi yoktur', () => {
+  const opening = js.slice(js.indexOf('async function openBytes('), js.indexOf('async function renderDocument('));
+  assert.match(opening, /state\.viewMode\s*=\s*'width'/);
+  assert.doesNotMatch(opening, /state\.viewMode\s*=\s*'page'/);
+});

@@ -1,5 +1,9 @@
 # Değişiklik geçmişi
 
+## v0.6.15
+- PDF ve tüm görsel ekler varsayılan olarak genişliğe sığdırılır. Tam sayfa yalnızca kullanıcı seçimiyle açılır.
+- v0.6.14 yön düzeltme, klavye ve kaydırma iyileştirmeleri korunur.
+
 ## v0.6.14
 - JPEG EXIF yön bilgisi PDF ve OCR öncesinde uygulanır; normal JPEG doğrudan gömülür.
 - Görseller ilk açılışta tam sayfaya sığar, PDF genişlik modu korunur.
