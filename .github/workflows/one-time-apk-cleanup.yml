@@ -1,0 +1,29 @@
+name: One-time old APK and build archive cleanup
+on:
+  push:
+    branches: [maintenance/apk-cleanup-20261209]
+    paths: ['.github/workflows/one-time-apk-cleanup.yml']
+permissions:
+  actions: write
+  contents: write
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete only explicitly inventoried old package IDs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "numandegirmenci/vivaldi-turkce-pdf-ocr" ]]
+          deleted=0
+          failed=0
+          for id in 14185583837 14184784024 14183978342; do
+            if gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; then echo "Deleted artifact $id"; deleted=$((deleted+1)); else echo "Artifact deletion failed $id"; failed=$((failed+1)); fi
+          done
+          for id in ; do
+            if gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"; then echo "Deleted APK asset $id"; deleted=$((deleted+1)); else echo "APK deletion failed $id"; failed=$((failed+1)); fi
+          done
+          echo "Deleted: $deleted; failed: $failed" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$failed" -eq 0
