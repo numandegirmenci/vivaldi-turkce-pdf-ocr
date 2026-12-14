@@ -5,6 +5,7 @@ import { installViewerTools } from './viewer-tools.mjs';
 import { createEditedPdf, createSearchablePdf, saveBytesAsPdf } from './export-pdf.mjs';
 
 import {normalizeToPdf} from './document-input.mjs';
+import {rotationLayout} from './display-rotation.mjs';
 import {prepareOcrSurface,remapOcrWords} from './ocr-quality.mjs';
 import {chooseBestOcrResult,ocrPassPlan} from './ocr-ranker.mjs';
 import {installSelectionSync} from './selection-sync.mjs';
@@ -145,14 +146,16 @@ function applyZoom() {
   const availableWidth = Math.max(100, pane.clientWidth - 36);
   // Başlık, alt durum satırı, panel iç boşlukları ve sayfa arası pay.
   const availableHeight = Math.max(1, pane.clientHeight - 110);
-  for (const { sheet, frame, surface, width, height } of state.sheets) {
-    const fitWidth = availableWidth / width;
-    const fitPage = Math.min(fitWidth, availableHeight / height);
+  for (const view of state.sheets) {
+    const {sheet,frame,surface,width,height}=view;
+    const layout=rotationLayout(width,height,(view.displayRotation||0)-view.rotation);
+    const fitWidth = availableWidth / layout.width;
+    const fitPage = Math.min(fitWidth, availableHeight / layout.height);
     const ratio = (state.viewMode === 'width' ? fitWidth : fitPage) * state.zoom;
-    const showWidth = Math.max(1, width * ratio);
+    const showWidth = Math.max(1, layout.width * ratio);
     sheet.style.width = `${showWidth}px`;
-    frame.style.height = `${height * ratio}px`;
-    surface.style.transform = `scale(${ratio})`;
+    frame.style.height = `${layout.height * ratio}px`;
+    surface.style.transform = `scale(${ratio}) translate(${layout.x}px,${layout.y}px) rotate(${layout.rotation}deg)`;
   }
   $('zoomLabel').textContent = state.zoom === 1
     ? (state.viewMode === 'page' ? 'Tam sayfa' : 'Genişliğe sığdır')
@@ -322,13 +325,13 @@ function createPageView(page, index, count) {
   const view={index,page,viewport,width,height,sheet,frame,surface,canvas:null,line,
     originalBtn,ocrBtn,rotateBtn,nativeContent:null,token:0,currentLayer:null,searchLayer:null,
     words:[],textSource:null,processed:false,processing:false,loadPromise:null,
-    rotation:0,lastUsed:0};
+    rotation:0,displayRotation:0,lastUsed:0};
   state.sheets.push(view);
   visualEditor.attach(view);
   smartInspector.attach(view);
   originalBtn.disabled=ocrBtn.disabled=true;
   originalBtn.onclick=async()=>{if(!state.busy&&!visualEditor.hasPageEdits(view)){await renderPage(view,state.run);await processPageText(view,false,state.run);}};
-  ocrBtn.onclick=async()=>{if(!state.busy&&!visualEditor.hasPageEdits(view)){await renderPage(view,state.run);await processPageText(view,true,state.run);}};
+  ocrBtn.onclick=async()=>{if(!state.busy&&!visualEditor.hasPageEdits(view)){await renderPage(view,state.run,true);}};
   rotateBtn.onclick=()=>rotatePage(view);
   state.observer?.observe(sheet);
   applyZoom();
@@ -344,21 +347,24 @@ function goToPage(number) {
 }
 
 function rotatePage(view) {
-  if(state.busy || view.processing)return;
   if(visualEditor.hasPageEdits(view)){status('Görsel yazı düzenlenen sayfa döndürülemez. Önce düzenlenmiş PDF\'yi kaydet.',true);return;}
-  view.rotation=(view.rotation+90)%360;
+  view.displayRotation=((view.displayRotation||0)+90)%360;
+  // Only a CSS transform: no canvas recreation, OCR restart or text loss.
+  applyZoom();
+}
+
+function rebaseForExplicitOcr(view) {
+  // Explicit OCR on a sideways scan may need the new reading direction.
+  view.rotation=view.displayRotation||0;
   const scale=getSafeRenderScale(view.page.getViewport({scale:1,rotation:view.page.rotate+view.rotation}),1);
   view.viewport=view.page.getViewport({scale,rotation:view.page.rotate+view.rotation});
   view.width=view.viewport.width;view.height=view.viewport.height;
   releaseCanvas(view);
   view.surface.style.width=view.width+'px';
   view.surface.style.height=view.height+'px';
-  view.nativeContent=null;
   view.words=[];view.processed=false;view.textSource=null;
-  state.pages[view.index-1]='';
   state.allTextReady=false;
-  applyZoom();updateExtractedText();viewerTools.refresh();
-  enqueuePage(view,state.run);
+  applyZoom();
 }
 
 function releaseCanvas(view) {
@@ -383,6 +389,13 @@ function boundCanvasMemory() {
 
 async function renderPage(view,run,forceOcr=false,backgroundText=false) {
   if(run!==state.run)return;
+  if(forceOcr && view.rotation!==(view.displayRotation||0)){
+    // Never reset a canvas while background text is still using it.
+    if(view.loadPromise)await view.loadPromise;
+    if(view.textPromise)await view.textPromise;
+    if(run!==state.run)return;
+    if(view.rotation!==(view.displayRotation||0))rebaseForExplicitOcr(view);
+  }
   if(view.loadPromise){
     await view.loadPromise;
     if(!backgroundText && view.textPromise) await view.textPromise;
@@ -499,7 +512,7 @@ function updatePageButtons(view) {
   const locked = state.busy || view.processing;
   view.originalBtn.disabled = locked || visualEditor.hasPageEdits(view) || !hasUsablePdfText(view.nativeContent);
   view.ocrBtn.disabled = locked || visualEditor.hasPageEdits(view);
-  view.rotateBtn.disabled = locked || visualEditor.hasPageEdits(view);
+  view.rotateBtn.disabled = visualEditor.hasPageEdits(view);
 }
 
 async function processPageText(view, forceOcr, run) {
@@ -610,6 +623,7 @@ async function openBytes(bytes, label, mime="") {
     document.title = `${label} · Türkçe PDF OCR`;
     if (oldPdf && oldPdf !== pdf) oldPdf.destroy?.().catch?.(() => {});
     selectionSync.clear(); await renderDocument();
+    if(openRun===state.run&&converted.kind==='signed-pdf')status('İmzalı kapsayıcıdaki PDF açıldı. İmza doğrulanmadı; özgün dosyayı saklayın.');
   } catch (err) {
     if (openRun === state.run) status('Açılamadı: ' + err.message, true);
     console.error('PDF açma:', err);

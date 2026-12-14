@@ -1,4 +1,5 @@
 /** Additional local file formats. No document is uploaded to a server. */
+import {extractSignedPdf} from './signed-pdf.mjs';
 const PDF_HEADER = [37,80,68,70,45];
 const WORD_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const IMAGE_EXT = {jpeg:'jpg',png:'png',webp:'webp',gif:'gif',bmp:'bmp'};
@@ -310,6 +311,8 @@ async function textToPdf(content) {
 export async function normalizeToPdf(bytes, name='belge', mime='') {
   const b=bytes instanceof Uint8Array?bytes:new Uint8Array(bytes||[]);
   if(!b.length || b.length>32*1024*1024)throw new Error('Dosya boş veya 32 MB sınırını aşıyor.');
+  const signed=extractSignedPdf(b);
+  if(signed)return {bytes:signed,filename:pdfName(name),kind:'signed-pdf'};
   const kind=detectDocumentType(b,mime,name);
   if(!kind)throw new Error('Bu dosya türü desteklenmiyor. PDF, görsel, DOCX, XLSX, PPTX, ODT ve metin dosyası açabilirsin.');
   if(kind==='pdf')return {bytes:b,filename:pdfName(name),kind};
