@@ -17,7 +17,7 @@ test('DER SignedData with PDF extension extracts precisely the encapsulated byte
 test('detached, truncated or non-PDF signed content does not masquerade as PDF',()=>{
  assert.throws(()=>extractSignedPdf(envelope(null)),/ayrık/);
  assert.throws(()=>extractSignedPdf(envelope([1,2,3])),/PDF/);
- const b=envelope([37,80,68,70,45]);assert.throws(()=>extractSignedPdf(b.slice(0,-1)));
+ const b=envelope([37,80,68,70,45]);assert.equal(extractSignedPdf(b.slice(0,-1)),null);
 });
 test('rotation and pointer inverse at four orientations',()=>{
  assert.deepEqual(rotationLayout(100,200,90),{width:200,height:100,x:200,y:0,rotation:90});
