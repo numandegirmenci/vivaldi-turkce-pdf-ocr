@@ -1,9 +1,9 @@
-# Türkçe PDF OCR v0.6.13 — Kompakt metin kutuları ve Enter (Beta)
+# Türkçe PDF OCR v0.6.16 (Beta)
 
-- Eklenen metin kutusu gerçek yazı uzunluğu ve satır yüksekliğine göre küçülür; büyük görünmez seçim alanı alttaki notları engellemez.
-- Metin alanında Enter Uygula işlemini çalıştırır, Shift+Enter yeni satır ekler. Arka arkaya metin ekleme modu açık kalır.
-- Ek metin kutusunun sınırları sayfaya göre ayarlanır. Önizleme ve PDF çıktısı aynı ölçek mantığını kullanır.
-- Kısa not, hemen altında ikinci not, çok satırlı yazı ve sayfa kenarı için regresyon testi eklendi.
-- v0.6.12 temiz PDF yazdırma yolu değiştirilmedi. Vivaldi canlı testi henüz yapılmadı.
+- DER PKCS#7/CMS SignedData içinde bulunan PDF yerel olarak açılır; özgün imzalı dosya değiştirilmez. İmza ve sertifika doğrulaması yapılmaz. Ayrık imzalar desteklenmez.
+- Sayfa döndürme, OCR beklemeden yalnızca görüntü katmanını döndürür. Mevcut metin ve OCR koordinatları korunur.
+- Açıkça yeniden OCR istendiğinde seçilen görüntü yönü kullanılır.
+- İmzalı PDF çıkarma ve dört yönde koordinat dönüşümü için regresyon testleri eklendi.
+- Önceki yazdırma ve belge düzenleme özellikleri korunur.
 
-Kurulum: Assets bölümünde Turkce-PDF-OCR-Chromium-v0.6.13.zip yayımlandığında kullanın.
+Kurulum: Assets bölümündeki Turkce-PDF-OCR-Chromium-v0.6.16.zip paketini kullanın. Vivaldi canlı testi henüz yapılmadı.
