@@ -106,7 +106,7 @@ export function installVisualEditor({$,state,status,updateExtractedText,refreshT
   }
   function select(view,choice){
     if(!enabled)return;
-    if(view.rotation||view.page.rotate){
+    if(view.displayRotation||view.rotation||view.page.rotate){
       status('Döndürülmüş sayfalarda görsel yazı düzenleme henüz desteklenmiyor.',true);return;
     }
     try{
@@ -209,7 +209,7 @@ export function installVisualEditor({$,state,status,updateExtractedText,refreshT
       // Without Shift, a plain click still edits the whole detected word.
       if(!adding&&event.target.closest?.('[data-visible-edit-id]'))return;
       if(!adding&&!event.shiftKey&&event.target.closest?.('.ocr-layer span, .textLayer span'))return;
-      if(view.rotation||view.page.rotate){status('Döndürülmüş sayfada alan seçimi desteklenmiyor.',true);return;}
+      if(view.displayRotation||view.rotation||view.page.rotate){status('Döndürülmüş sayfada alan seçimi desteklenmiyor.',true);return;}
       start={...getPoint(view,event),pointerId:event.pointerId,editId:event.target.closest?.('[data-visible-edit-id]')?.dataset.visibleEditId};
       clearGhost();
       ghost=document.createElement('div');ghost.className='visual-edit-ghost';

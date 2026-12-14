@@ -79,7 +79,7 @@ export async function createEditedPdf(sourceBytes,views,report=()=>{}) {
   let count=0;
   for(const view of edited){
     if(!view.viewport)throw new Error('Sayfa koordinatları bulunamadı.');
-    if(view.rotation||view.page?.rotate)throw new Error('Döndürülmüş sayfada düzenleme kaydedilemiyor.');
+    if(view.displayRotation||view.rotation||view.page?.rotate)throw new Error('Döndürülmüş sayfada düzenleme kaydedilemiyor.');
     const page=pdf.getPages()[view.index-1];
     if(!page)throw new Error('Düzenlenen sayfa PDF içinde bulunamadı.');
     for(const raw of view.edits){

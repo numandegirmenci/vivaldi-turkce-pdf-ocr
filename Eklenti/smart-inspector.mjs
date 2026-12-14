@@ -1,3 +1,4 @@
+import {rotationLayout,displayPointToPage} from './display-rotation.mjs';
 /**
  * Smart region inspection: original / enhanced / candidate texts side by side.
  * Does not modify the page pixels. All suspicious guesses require review.
@@ -225,10 +226,12 @@ export function installSmartInspector({$,state,status,ensurePage,runOcrJobs,
     let start=null,ghost=null;
     const pos=event=>{
       const rect=view.surface.getBoundingClientRect();
-      return {x:Math.max(0,Math.min(view.width,
-        (event.clientX-rect.left)*view.width/Math.max(1,rect.width))),
-        y:Math.max(0,Math.min(view.height,
-        (event.clientY-rect.top)*view.height/Math.max(1,rect.height)))};
+      const angle=(view.displayRotation||0)-(view.rotation||0);
+      const layout=rotationLayout(view.width,view.height,angle);
+      return displayPointToPage(
+        (event.clientX-rect.left)*layout.width/Math.max(1,rect.width),
+        (event.clientY-rect.top)*layout.height/Math.max(1,rect.height),
+        view.width,view.height,angle);
     };
     view.surface.addEventListener('pointerdown',event=>{
       if(!selecting||event.button!==0||!view.canvas)return;
