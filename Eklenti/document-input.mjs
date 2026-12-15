@@ -257,26 +257,77 @@ export function jpegExifOrientation(bytes) {
   return 1;
 }
 
+// Bound working raster size, not whether an image can be opened.
+const IMAGE_PIXEL_BUDGET=28000000;
+const IMAGE_SIDE_BUDGET=8192;
+export function fitImageDimensions(width,height) {
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1)
+    throw new Error('Görsel boyutları geçersiz.');
+  const scale=Math.min(1,Math.sqrt(IMAGE_PIXEL_BUDGET/(width*height)),
+    IMAGE_SIDE_BUDGET/width,IMAGE_SIDE_BUDGET/height);
+  return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))};
+}
+
+// Inspect JPEG SOF and PNG IHDR before embedding or allocating a full-size canvas.
+export function imageHeaderDimensions(bytes,kind) {
+  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(kind==='png' && bytes.length>=24 && v.getUint32(12)===0x49484452)
+    return {width:v.getUint32(16),height:v.getUint32(20)};
+  if(kind!=='jpeg')return null;
+  let p=2;
+  while(p+4<=bytes.length){
+    if(bytes[p++]!==255)break;
+    while(p<bytes.length&&bytes[p]===255)p++;
+    const marker=bytes[p++];
+    if(marker===0xda||marker===0xd9)break;
+    if(marker===0x01||(marker>=0xd0&&marker<=0xd7))continue;
+    if(p+2>bytes.length)break;
+    const n=v.getUint16(p);
+    if(n<2||p+n>bytes.length)break;
+    if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&n>=8)
+      return {width:v.getUint16(p+5),height:v.getUint16(p+3)};
+    p+=n;
+  }
+  return null;
+}
+
 async function imageToPdf(bytes,kind) {
   const pdf=await globalThis.PDFLib.PDFDocument.create();
+  const dimensions=imageHeaderDimensions(bytes,kind);
+  const orientation=kind==='jpeg'?jpegExifOrientation(bytes):1;
+  const target=dimensions?fitImageDimensions(dimensions.width,dimensions.height):null;
+  const direct=target&&orientation===1&&target.width===dimensions.width&&target.height===dimensions.height;
   let image;
-  if(kind==='jpeg' && jpegExifOrientation(bytes)===1)image=await pdf.embedJpg(bytes);
-  else if(kind==='png')image=await pdf.embedPng(bytes);
+  if(direct&&kind==='jpeg')image=await pdf.embedJpg(bytes);
+  else if(direct&&kind==='png')image=await pdf.embedPng(bytes);
   else {
     const blob=new Blob([bytes],{type:'image/'+kind});
-    // Chromium applies all eight EXIF orientations before OCR coordinates are generated.
-    const bitmap=await createImageBitmap(blob,{imageOrientation:'from-image'});
+    // Preserve EXIF orientation; request a bounded decode for oversized, unrotated
+    // JPEG/PNG. Other formats are fitted after decoding their actual dimensions.
+    const options={imageOrientation:'from-image'};
+    if(target&&orientation===1&&(target.width!==dimensions.width||target.height!==dimensions.height)){
+      options.resizeWidth=target.width;options.resizeHeight=target.height;options.resizeQuality='high';
+    }
+    const bitmap=await createImageBitmap(blob,options);
+    let canvas;
     try{
-      if(bitmap.width*bitmap.height>28000000)throw new Error('Görsel çok büyük (28 MP sınırı).');
-      const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
-      canvas.getContext('2d').drawImage(bitmap,0,0);
-      try {
-        const png=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Görsel dönüştürülemedi.')),'image/png'));
-        image=await pdf.embedPng(await png.arrayBuffer());
-      }finally{canvas.width=canvas.height=0;}
-    }finally{bitmap.close?.();}
+      const fitted=fitImageDimensions(bitmap.width,bitmap.height);
+      canvas=document.createElement('canvas');
+      canvas.width=fitted.width;canvas.height=fitted.height;
+      const ctx=canvas.getContext('2d');
+      if(!ctx)throw new Error('Görsel işleme belleği ayrılamadı.');
+      ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+      ctx.drawImage(bitmap,0,0,fitted.width,fitted.height);
+      const mime=kind==='jpeg'?'image/jpeg':'image/png';
+      const encoded=await new Promise((resolve,reject)=>canvas.toBlob(
+        b=>b?resolve(b):reject(new Error('Görsel dönüştürülemedi.')),mime,0.95));
+      const data=await encoded.arrayBuffer();
+      image=kind==='jpeg'?await pdf.embedJpg(data):await pdf.embedPng(data);
+    }finally{
+      if(canvas)canvas.width=canvas.height=0;
+      bitmap.close?.();
+    }
   }
-  if(image.width*image.height>28000000)throw new Error('Görsel çok büyük (28 MP sınırı).');
   // A4-like physical dimensions maintain enough pixels for OCR and legibility.
   const ratio=Math.min(595/image.width,842/image.height,1.5);
   const w=Math.max(1,image.width*ratio),h=Math.max(1,image.height*ratio);
